@@ -2164,6 +2164,13 @@ pub fn decode64<T: AsRef<[u8]>>(input: T) -> Result<Vec<u8>, base64::DecodeError
     base64::decode(input)
 }
 
+#[inline]
+pub fn default_rs_pub_key() -> &'static str {
+    option_env!("RS_PUB_KEY")
+        .filter(|s| !s.is_empty())
+        .unwrap_or(config::RS_PUB_KEY)
+}
+
 pub async fn get_key(sync: bool) -> String {
     #[cfg(windows)]
     if let Ok(lic) = crate::platform::windows::get_license_from_exe_name() {
@@ -2181,7 +2188,7 @@ pub async fn get_key(sync: bool) -> String {
         options.remove("key").unwrap_or_default()
     };
     if key.is_empty() {
-        key = config::RS_PUB_KEY.to_owned();
+        key = default_rs_pub_key().to_owned();
     }
     key
 }
@@ -2515,7 +2522,31 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+fn apply_build_time_config() {
+    let app_name = option_env!("WEBDESK_APP_NAME")
+        .filter(|s| !s.is_empty())
+        .unwrap_or("WebDesk");
+    *config::APP_NAME.write().unwrap() = app_name.to_owned();
+
+    let server = option_env!("RENDEZVOUS_SERVER")
+        .filter(|s| !s.is_empty())
+        .unwrap_or("remote.webpal.dev");
+    *config::PROD_RENDEZVOUS_SERVER.write().unwrap() = server.to_owned();
+    config::DEFAULT_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_CUSTOM_RENDEZVOUS_SERVER.to_owned(), server.to_owned());
+
+    if let Some(key) = option_env!("RS_PUB_KEY").filter(|s| !s.is_empty()) {
+        config::DEFAULT_SETTINGS
+            .write()
+            .unwrap()
+            .insert(keys::OPTION_KEY.to_owned(), key.to_owned());
+    }
+}
+
 pub fn load_custom_client() {
+    apply_build_time_config();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
